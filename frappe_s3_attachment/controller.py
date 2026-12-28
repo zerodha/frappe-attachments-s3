@@ -16,6 +16,9 @@ import frappe
 
 import magic
 
+# The key is saved in File.content_hash, a Data field, which holds 140 characters.
+MAX_KEY_LENGTH = 140
+
 
 class S3Operations(object):
 
@@ -56,6 +59,16 @@ class S3Operations(object):
         file_name = regex.sub('', file_name)
         return file_name
 
+    def shorten_file_name(self, file_name, max_length):
+        """
+        Cut the file name to max_length characters and keep its extension.
+        """
+        if len(file_name) <= max_length:
+            return file_name
+        root, extension = os.path.splitext(file_name)
+        root = root[:max(max_length - len(extension), 0)]
+        return (root + extension)[:max(max_length, 0)]
+
     def key_generator(self, file_name, parent_doctype, parent_name):
         """
         Generate keys for s3 objects uploaded with file name attached.
@@ -89,13 +102,14 @@ class S3Operations(object):
 
         if not doc_path:
             if self.folder_name:
-                final_key = self.folder_name + "/" + year + "/" + month + \
-                    "/" + day + "/" + parent_doctype + "/" + key + "_" + \
-                    file_name
+                prefix = self.folder_name + "/" + year + "/" + month + \
+                    "/" + day + "/" + parent_doctype + "/" + key + "_"
             else:
-                final_key = year + "/" + month + "/" + day + "/" + \
-                    parent_doctype + "/" + key + "_" + file_name
-            return final_key
+                prefix = year + "/" + month + "/" + day + "/" + \
+                    parent_doctype + "/" + key + "_"
+            return prefix + self.shorten_file_name(
+                file_name, MAX_KEY_LENGTH - len(prefix)
+            )
         else:
             final_key = doc_path + '/' + key + "_" + file_name
             return final_key
